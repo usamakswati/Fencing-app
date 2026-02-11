@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GUGU FENCING</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --error: #dc2626;
+            --success: #16a34a;
+        }
+
+        html,
+        body {
+            height: 100%;
+            margin: 0;
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+        }
+
+        body {
+            font-family: -apple-system, system-ui, sans-serif;
+            padding: 20px;
+            text-align: center;
+            color: white;
+            box-sizing: border-box;
+        }
+
+        .card {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+            max-width: 400px;
+            margin: 0 auto;
+        }
+
+        .status-badge {
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            display: inline-block;
+        }
+
+        .locked {
+            background: #fee2e2;
+            color: var(--error);
+        }
+
+        .unlocked {
+            background: #dcfce7;
+            color: var(--success);
+        }
+
+        .btn-camera {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 10px;
+            font-size: 18px;
+            font-weight: 600;
+            width: 100%;
+            cursor: pointer;
+            display: none;
+            /* Hidden until GPS matches */
+        }
+
+        #distance-info {
+            font-size: 14px;
+            color: #cbd5e1;
+            margin-top: 10px;
+        }
+
+        #app-title {
+            font-size: 42px;
+            font-weight: 900;
+            text-transform: uppercase;
+            background: linear-gradient(to right, #22d3ee, #f8fafc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0px 0px 8px rgba(34, 211, 238, 0.5));
+            margin-bottom: 25px;
+            letter-spacing: 3px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="card">
+        <h2 id="app-title">GUGU FENCING</h2>
+
+        <!-- STEP 1: Search Location -->
+        <div id="step-search">
+            <p>Enter the shop name or area you are visiting:</p>
+            <input type="text" id="search-query" placeholder="e.g. Chase Up, Karachi"
+                style="padding: 12px; width: 80%; border: 1px solid #475569; border-radius: 8px; font-size: 16px; background: #1e293b; color: white;">
+            <br><br>
+            <br><br>
+            <div id="search-section">
+                <button onclick="searchLocation()" class="btn-camera"
+                    style="display:inline-block; background: #2563eb;">
+                    🔍 Find Location
+                </button>
+            </div>
+            <div id="search-results" style="margin-top: 15px; text-align: left;"></div>
+        </div>
+
+        <!-- STEP 2: Verify Location (Hidden initially) -->
+        <div id="step-verify" style="display: none;">
+            <div id="target-info"
+                style="background: #1e3a8a; color: white; padding: 10px; border-radius: 8px; margin-bottom: 15px; font-size: 14px; text-align: left;">
+                <strong>Target:</strong> <span id="target-name">...</span>
+            </div>
+
+            <div id="status-badge" class="status-badge locked">Checking Distance...</div>
+            <p id="instruction">You must be within 1km of the target.</p>
+
+            <button onclick="resetSearch()"
+                style="background: none; border: none; color: #cbd5e1; text-decoration: underline; cursor: pointer; margin-bottom: 15px;">
+                Change Location
+            </button>
+        </div>
+
+        <div id="camera-ui" style="display:none; margin-bottom: 20px; position: relative; max-width: 100%;">
+            <!-- Logo for Watermark (Hidden) -->
+            <img id="logo-img" src="logo.png?v=cachebust123" style="display:none;" crossorigin="anonymous">
+
+            <video id="video-feed" autoplay playsinline onclick="captureSnapshot()"
+                style="width: 100%; border-radius: 12px; background: #000; cursor: pointer;"></video>
+
+            <canvas id="capture-canvas" style="display:none;"></canvas>
+
+            <!-- Overlay Shutter Button -->
+            <button type="button" onclick="captureSnapshot()" style="position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); 
+                           width: 70px; height: 70px; border-radius: 50%; background: rgba(255, 255, 255, 0.8); 
+                           border: 4px solid white; cursor: pointer; display: flex; align-items: center; justify-content: center;
+                           box-shadow: 0 4px 10px rgba(0,0,0,0.3);">
+                <div style="width: 55px; height: 55px; border-radius: 50%; background: #dc2626;"></div>
+            </button>
+        </div>
+
+        <div style="display: flex; gap: 10px; margin-top: 10px;">
+            <button type="button" id="launch-camera" class="btn-camera" onclick="startCamera()">
+                📷 Open Camera
+            </button>
+            <button type="button" id="launch-order" class="btn-camera" style="background: #16a34a;"
+                onclick="showOrderForm()">
+                🛒 Place Order
+            </button>
+        </div>
+
+        <!-- ORDER FORM (Hidden) -->
+        <div id="order-ui"
+            style="display:none; text-align: left; margin-top: 20px; background: #000066; padding: 15px; border-radius: 10px; border: 1px solid #1e3a8a;">
+            <h3 style="margin-top: 0;">Select Products</h3>
+            <div id="sku-container"></div>
+
+            <div style="margin-top: 15px; display: flex; gap: 10px;">
+                <button onclick="submitOrder()"
+                    style="flex: 1; background: #2563eb; color: white; padding: 10px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer;">
+                    🚀 Submit Order
+                </button>
+                <button onclick="hideOrderForm()"
+                    style="background: #ccc; color: black; padding: 10px; border: none; border-radius: 8px; cursor: pointer;">
+                    Cancel
+                </button>
+            </div>
+            <p id="order-status" style="margin-top: 10px; font-weight: bold; font-size: 14px;"></p>
+        </div>
+
+        <p id="distance-info">Scanning GPS...</p>
+        <div id="debug-log"
+            style="text-align: left; font-family: monospace; font-size: 10px; background: #1e293b; color: #cbd5e1; padding: 10px; margin-top: 20px; max-height: 100px; overflow-y: auto; border: 1px solid #334155;">
+        </div>
+        <div id="preview-area" style="margin-top: 20px;"></div>
+    </div>
+
+    <script>
+        // TARGET COORDINATES (Set dynamically)
+        let TARGET_LAT = 0;
+        let TARGET_LON = 0;
+        const LOCK_RADIUS_METERS = 1000;
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjEJwZ9RkUoSpyzrEa3KV5BTC7D_6xxmveubiBV43wnj7vxshNq1lusa_onPszJ7cDoA/exec";
+
+        // SKU LIST (Updated from Excel: Bereket Price Structure wef 1st July 24.xlsx)
+        const SKU_LIST = [
+            { id: "SKU-1", name: "Kuvvet Choco Shells 24x250gm", price: 573.75 },
+            { id: "SKU-2", name: "Kuvvet Choco Shells 12x500gm", price: 1109.25 },
+            { id: "SKU-3", name: "Kuvvet Prime Flakes 24x250gm", price: 573.75 },
+            { id: "SKU-4", name: "Kuvvet Prime Flakes 12x500gm", price: 1109.25 },
+            { id: "SKU-5", name: "Kuvvet Frosted Flakes 24x250gm", price: 573.75 },
+            { id: "SKU-6", name: "Kuvvet Choco Rocks 24x250gm", price: 573.75 },
+            { id: "SKU-7", name: "Kuvvet Berry Rocks 24x250gm", price: 573.75 },
+            { id: "SKU-8", name: "Kuvvet Choco/Vanila Assorted 24x250gm", price: 573.75 },
+            { id: "SKU-9", name: "Kuvvet Choco Brust 24x250g", price: 612 },
+            { id: "SKU-10", name: "Kuvvet Choco + Vanila Shells 144x20 gm", price: 26.775 },
+            { id: "SKU-11", name: "Kuvvet Strawberry + Vanila Balls 144x20 gm", price: 26.775 },
+            { id: "SKU-12", name: "Kuvvet Mango + Strawberry Loops 144x20 gm", price: 26.775 },
+            { id: "SKU-13", name: "Kuvvet Barley Porridge 36x300gm", price: 306 },
+            { id: "SKU-14", name: "Kuvvet Wheat Porridge 36x300gm", price: 229.5 },
+            { id: "SKU-15", name: "Major Grains Choco Shells 24x150gm", price: 267.75 },
+            { id: "SKU-16", name: "Major Grains Choco Balls 24x150gm", price: 267.75 },
+            { id: "SKU-17", name: "Major Grains Choco Loops 24x150gm", price: 267.75 },
+            { id: "SKU-18", name: "Major Grains Moons & Stars 24x150gm", price: 267.75 },
+            { id: "SKU-19", name: "Major Grains Choco Shells 24x300gm", price: 497.25 },
+            { id: "SKU-20", name: "Major Grains Choco Balls 24x300gm", price: 497.25 },
+            { id: "SKU-21", name: "Major Grains Choco Loops 24x300gm", price: 497.25 },
+            { id: "SKU-22", name: "Major Grains Moons & Stars 24x300gm", price: 497.25 },
+            { id: "SKU-23", name: "Major Grains Choco Shells 144x20 gm", price: 26.775 },
+            { id: "SKU-24", name: "Major Grains Choco Loops 144x20 gm", price: 26.775 },
+            { id: "SKU-25", name: "Major Grains Moons & Stars 144x20 gm", price: 26.775 },
+            { id: "SKU-26", name: "Major Grains Choco Balls 144x20 gm", price: 26.775 },
+            { id: "SKU-27", name: "Jhat Hazam Aamchoor 120's Bottle", price: 175.95 },
+            { id: "SKU-28", name: "Jhat Hazam Imlee120's Bottle", price: 175.95 },
+            { id: "SKU-29", name: "Jhat Hazam Cola 120's Bottle", price: 175.95 },
+            { id: "SKU-30", name: "Jhat Hazam Amrood 120's Bottle", price: 175.95 },
+            { id: "SKU-31", name: "Jhat Hazam Anaar 120's Bottle", price: 175.95 },
+            { id: "SKU-32", name: "Jhat Hazam Aamchoor 100's Jar (100+ 10 Sachets)", price: 382.5 },
+            { id: "SKU-33", name: "Jhat Hazam Amrood 100's Jar (100+ 10 Sachets)", price: 382.5 },
+            { id: "SKU-34", name: "Jhat Hazam Cola 100's Jar (100+ 10 Sachets)", price: 382.5 },
+            { id: "SKU-35", name: "Jhat Hazam Aamchoor 200's Jar", price: 765 },
+            { id: "SKU-36", name: "Jhat Hazam Amrood 200's Jar", price: 765 },
+            { id: "SKU-37", name: "Jhat Hazam Cola 200's Jar", price: 765 }
+        ];
+
+        async function searchLocation() {
+            const query = document.getElementById('search-query').value;
+            if (!query) return alert("Please enter a shop name.");
+
+            const resultsDiv = document.getElementById('search-results');
+            resultsDiv.innerHTML = "Searching...";
+
+            try {
+                // ADVANCED SEARCH: Bias results to the user's current location if available
+                let url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=10&addressdetails=1&extratags=1&namedetails=1`;
+
+                // If we have a location, prioritize it
+                if (currentLat !== 0 && currentLon !== 0) {
+                    // specific hack: adding viewbox or just appending ' near me' semantics to query often helps, 
+                    // but Nominatim supports 'viewbox' and 'bounded=0' to prefer checks.
+                    // A simple way is to pass viewbox of ~50km around user
+                    const delta = 0.5; // roughly 50km
+                    url += `&viewbox=${currentLon - delta},${currentLat + delta},${currentLon + delta},${currentLat - delta}`;
+                }
+
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+                const data = await response.json();
+
+                if (data.length === 0) {
+                    resultsDiv.innerHTML = "<p style='color:red'>No location found. Try adding city name.</p>";
+                    return;
+                }
+
+                // Show top results
+                let html = '<p style="margin: 5px 0; font-weight: bold; color: #e2e8f0;">Select your location:</p><ul style="list-style: none; padding: 0;">';
+                data.forEach((place, index) => {
+                    // Try to get a specific shop name, or fall back to the query
+                    let displayName = place.namedetails && place.namedetails.name ? place.namedetails.name : (place.name || query);
+                    html += `
+                        <li style="background: #1e293b; margin: 5px 0; padding: 10px; border-radius: 8px; cursor: pointer; border: 1px solid #334155; display: flex; align-items: center;"
+                            onclick="selectLocation(${place.lat}, ${place.lon}, '${place.display_name.replace(/'/g, "\\'")}')">
+                            <span style="font-size: 20px; margin-right: 10px;">📍</span>
+                            <div style="text-align: left;">
+                                <strong style="color: #60a5fa;">${displayName}</strong> 
+                                <span style="font-size: 11px; color: #cbd5e1; background: #334155; padding: 2px 6px; border-radius: 4px;">${place.type}</span><br>
+                                <span style="font-size: 12px; color: #94a3b8;">${place.address.city || place.address.town || place.address.state || ''}</span>
+                            </div>
+                        </li>`;
+                });
+                html += '</ul>';
+                resultsDiv.innerHTML = html;
+
+            } catch (err) {
+                resultsDiv.innerHTML = `<p style='color:red;'>Error: ${err.message}</p>`;
+                log("Search Error: " + err.message);
+                console.error(err);
+            }
+        }
+
+        function selectLocation(lat, lon, name) {
+            TARGET_LAT = parseFloat(lat);
+            TARGET_LON = parseFloat(lon);
+
+            document.getElementById('step-search').style.display = 'none';
+            document.getElementById('step-verify').style.display = 'block';
+            document.getElementById('target-name').innerText = name;
+
+            log(`Target set to: ${lat}, ${lon} (${name})`);
+        }
+
+        function resetSearch() {
+            document.getElementById('step-search').style.display = 'block';
+            document.getElementById('step-verify').style.display = 'none';
+            document.getElementById('camera-ui').style.display = 'none';
+            document.getElementById('launch-camera').style.display = 'none';
+
+            // Stop camera if running
+            const video = document.getElementById('video-feed');
+            if (video.srcObject) {
+                video.srcObject.getTracks().forEach(track => track.stop());
+            }
+        }
+
+        // DEBUGGING UTILS
+        function log(msg) {
+            console.log(msg);
+            const debugEl = document.getElementById('debug-log');
+            if (debugEl) {
+                const timestamp = new Date().toLocaleTimeString();
+                debugEl.innerHTML += `<div>[${timestamp}] ${msg}</div>`;
+                debugEl.scrollTop = debugEl.scrollHeight; // Auto-scroll to bottom
+            }
+        }
+
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371000; // Earth radius in meters
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        let isCameraActive = false;
+        let currentLat = 0;
+        let currentLon = 0;
+        let lastTimestamp = "";
+
+        async function startCamera() {
+            log("Attempting to start camera...");
+            const constraints = {
+                video: { facingMode: "environment" }
+            };
+
+            try {
+                // Try with environment facing mode first
+                await launchStream(constraints);
+            } catch (err) {
+                log("Environment camera failed, trying fallback: " + err.message);
+                // Fallback to any camera
+                try {
+                    await launchStream({ video: true });
+                } catch (fallbackErr) {
+                    log("CRITICAL ERROR: " + fallbackErr.name + ": " + fallbackErr.message);
+                    alert("Could not start camera. See debug log for details.");
+                }
+            }
+        }
+
+        async function launchStream(constraints) {
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            log("Camera stream obtained.");
+            const video = document.getElementById('video-feed');
+            video.srcObject = stream;
+
+            document.getElementById('launch-camera').style.display = 'none';
+            document.getElementById('camera-ui').style.display = 'block';
+            isCameraActive = true;
+        }
+
+        function captureSnapshot() {
+            const video = document.getElementById('video-feed');
+            const canvas = document.getElementById('capture-canvas');
+            const ctx = canvas.getContext('2d');
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0);
+
+            // Add GPS Stamp
+            const stampText = `Lat: ${currentLat.toFixed(6)}, Lon: ${currentLon.toFixed(6)}`;
+            const dateText = new Date().toLocaleString();
+
+            // Background for text
+            ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
+            ctx.fillRect(0, canvas.height - 80, canvas.width, 80);
+
+            // GPS & Date
+            ctx.fillStyle = "white";
+            ctx.font = "16px Arial";
+            ctx.fillText(stampText, 20, canvas.height - 50);
+            ctx.fillText(dateText, 20, canvas.height - 25);
+
+            // BEREKETFOODS LOGO (Top Right)
+            const logo = document.getElementById('logo-img');
+            if (logo.complete && logo.naturalHeight !== 0) {
+                // Create an offscreen canvas to process the logo (remove white background)
+                const offCanvas = document.createElement('canvas');
+                offCanvas.width = logo.naturalWidth;
+                offCanvas.height = logo.naturalHeight;
+                const offCtx = offCanvas.getContext('2d');
+                offCtx.drawImage(logo, 0, 0);
+
+                // Pixel manipulation: make white transparent
+                const imgData = offCtx.getImageData(0, 0, offCanvas.width, offCanvas.height);
+                const data = imgData.data;
+                for (let i = 0; i < data.length; i += 4) {
+                    const r = data[i];
+                    const g = data[i + 1];
+                    const b = data[i + 2];
+                    // If pixel is close to white (allow slight variance)
+                    if (r > 200 && g > 200 && b > 200) {
+                        data[i + 3] = 0; // Alpha = 0 (Transparent)
+                    }
+                }
+                offCtx.putImageData(imgData, 0, 0);
+
+                // Draw processed logo
+                // Draw logo 100px width, aspect ratio maintained
+                const logoWidth = 120;
+                const scale = logoWidth / logo.naturalWidth;
+                const logoHeight = logo.naturalHeight * scale;
+
+                // Draw at top LEFT with 20px padding (x=20, y=20)
+                ctx.drawImage(offCanvas, 20, 20, logoWidth, logoHeight);
+            } else {
+                // Fallback if logo fails
+                ctx.save();
+                ctx.shadowColor = "black";
+                ctx.shadowBlur = 4;
+                ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+                ctx.font = "bold 24px Arial";
+                ctx.textAlign = "left"; // Align left
+                ctx.fillText("BEREKETFOODS", 20, 50); // Position left
+                ctx.restore();
+            }
+
+            // Stop Camera
+            video.srcObject.getTracks().forEach(track => track.stop());
+            document.getElementById('camera-ui').style.display = 'none';
+            isCameraActive = false;
+
+            canvas.toBlob(blob => {
+                const file = new File([blob], "audit_photo.jpg", { type: "image/jpeg" });
+                displayPreview(file);
+            }, 'image/jpeg');
+        }
+
+        function displayPreview(file) {
+            const url = URL.createObjectURL(file);
+            document.getElementById('preview-area').innerHTML = `
+            <p>✅ Photo Captured</p>
+            <img src="${url}" style="width: 100%; border-radius: 10px; margin-top: 10px;">
+                <div style="margin-top: 15px; display: flex; flex-direction: column; gap: 10px;">
+                    <!-- Direct Upload Button -->
+                    <button onclick="uploadToDrive('${url}')" 
+                        style="background: #2563eb; color: white; padding: 12px 24px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 16px;">
+                        ☁️ Upload to Drive
+                    </button>
+                    <div id="upload-status" style="font-weight: bold; font-size: 14px; min-height: 20px;"></div>
+
+                    <!-- Download Button -->
+                    <a href="${url}" download="bereket_audit_${new Date().toISOString().slice(0, 10)}.jpg"
+                        style="background: #16a34a; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">
+                        💾 Save / Download
+                    </a>
+
+                    <!-- Open Drive Folder Link -->
+                    <a href="https://drive.google.com/drive/folders/1bIByoJBJoWxrFWLcn4-2b0qoHJ5iKcwy?usp=sharing" target="_blank"
+                       style="color: #64748b; font-size: 14px; margin-top: 5px; text-decoration: underline;">
+                        📂 Open Destination Drive Folder
+                    </a>
+                </div>
+                `;
+        }
+
+        async function uploadToDrive(blobUrl) {
+            const status = document.getElementById('upload-status');
+            status.innerText = "⏳ Uploading...";
+            status.style.color = "#2563eb"; // Blue
+
+            try {
+                // Convert Blob to Base64
+                const blob = await fetch(blobUrl).then(r => r.blob());
+                const reader = new FileReader();
+                reader.readAsDataURL(blob);
+                reader.onloadend = async function () {
+                    const base64data = reader.result.split(',')[1];
+                    const filename = `bereket_audit_${new Date().toISOString().replace(/[:.]/g, '-')}.jpg`;
+
+                    const formData = new FormData();
+                    formData.append("file", base64data);
+                    formData.append("filename", filename);
+                    formData.append("mimeType", "image/jpeg");
+
+                    // Send to Google Apps Script
+                    // Note: 'no-cors' is often needed for GAS web apps if we don't control headers perfectly,
+                    // but we try standard first. If that fails, the user provided script returns TextOutput so it should be fine.
+                    const response = await fetch(GOOGLE_SCRIPT_URL, {
+                        method: "POST",
+                        body: formData
+                    });
+
+                    if (response.ok) {
+                        const txt = await response.text();
+                        status.innerText = "✅ Upload Success!";
+                        status.style.color = "#16a34a"; // Green
+                        setTimeout(() => status.innerText = "", 5000);
+                    } else {
+                        throw new Error("Server response not OK");
+                    }
+                };
+            } catch (err) {
+                console.error(err);
+                status.innerText = "❌ Upload Failed. (Check Console)";
+                status.style.color = "#dc2626"; // Red
+            }
+        }
+
+        function showOrderForm() {
+            const container = document.getElementById('sku-container');
+            container.innerHTML = "";
+
+            SKU_LIST.forEach(item => {
+                container.innerHTML += `
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 5px; border-bottom: 1px solid #334155;">
+                        <div>
+                            <strong>${item.name}</strong><br>
+                            <span style="font-size: 12px; color: #94a3b8;">${item.id} - Rs. ${item.price}</span>
+                        </div>
+                        <input type="number" id="qty-${item.id}" placeholder="0" min="0" style="width: 50px; padding: 5px; border: 1px solid #475569; border-radius: 5px; background: #1e293b; color: white;">
+                    </div>
+                `;
+            });
+
+            document.getElementById('order-ui').style.display = 'block';
+            document.getElementById('launch-camera').style.display = 'none';
+            document.getElementById('launch-order').style.display = 'none';
+        }
+
+        function hideOrderForm() {
+            document.getElementById('order-ui').style.display = 'none';
+            document.getElementById('launch-camera').style.display = 'block';
+            document.getElementById('launch-order').style.display = 'block';
+        }
+
+        async function submitOrder() {
+            const status = document.getElementById('order-status');
+            status.innerText = "Sending Order...";
+            status.style.color = "blue";
+
+            let orderItems = [];
+            SKU_LIST.forEach(item => {
+                const qty = document.getElementById(`qty-${item.id}`).value;
+                if (qty > 0) {
+                    orderItems.push(`${item.name} (x${qty})`);
+                }
+            });
+
+            if (orderItems.length === 0) {
+                status.innerText = "Please select at least one item.";
+                status.style.color = "red";
+                return;
+            }
+
+            const payload = {
+                date: new Date().toString(),
+                location: document.getElementById('target-name').innerText,
+                sku: orderItems.join(", "),
+                qty: orderItems.length
+            };
+
+            try {
+                // Use URLSearchParams for simple text data (more reliable than FormData for GAS)
+                const formData = new URLSearchParams();
+                formData.append("orderData", JSON.stringify(payload));
+
+                // mode: 'no-cors' prevents "Failed to fetch" errors but returns an opaque response
+                // We assume success if no network error occurs.
+                await fetch(GOOGLE_SCRIPT_URL, {
+                    method: "POST",
+                    mode: "no-cors",
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: formData.toString()
+                });
+
+                status.innerText = "✅ Order Sent!";
+                status.style.color = "green";
+                setTimeout(hideOrderForm, 2000);
+            } catch (err) {
+                status.innerText = "❌ Error: " + err.message;
+                status.style.color = "red";
+            }
+        }
+
+        // Real-time GPS Tracking
+        if ("geolocation" in navigator) {
+            navigator.geolocation.watchPosition((pos) => {
+                // Update globals for stamp
+                currentLat = pos.coords.latitude;
+                currentLon = pos.coords.longitude;
+
+                const dist = calculateDistance(pos.coords.latitude, pos.coords.longitude, TARGET_LAT, TARGET_LON);
+                const badge = document.getElementById('status-badge');
+                const btnCamera = document.getElementById('launch-camera');
+                const btnOrder = document.getElementById('launch-order');
+                const info = document.getElementById('distance-info');
+
+                info.innerText = `Current Distance: ${Math.round(dist)} meters`;
+
+                // TEMPORARY: Allow if within 100m OR if dist is huge (debugging) -- actually let's just log it
+                // For testing purposes, we might want to comment out the strict check or increase radius
+                // log(`GPS Update: ${pos.coords.latitude}, ${pos.coords.longitude} (Dist: ${Math.round(dist)}m)`);
+
+                if (dist <= LOCK_RADIUS_METERS) {
+                    badge.innerText = "📍 Location Verified";
+                    badge.className = "status-badge unlocked";
+                    // Only show buttons if not already active and order form is hidden
+                    if (!isCameraActive && document.getElementById('order-ui').style.display === 'none') {
+                        btnCamera.style.display = "block";
+                        btnOrder.style.display = "block";
+                    }
+                    document.getElementById('instruction').innerText = "Access Granted.";
+                } else {
+                    badge.innerText = "❌ Too Far: Access Denied";
+                    badge.className = "status-badge locked";
+                    btnCamera.style.display = "none";
+                    btnOrder.style.display = "none";
+                    document.getElementById('instruction').innerText = `You are ${Math.round(dist)}m away. Move closer (<1000m).`;
+                }
+            }, (err) => {
+                log("GPS Error: " + err.message);
+                alert("Please enable GPS/Location access to use this app.");
+            }, { enableHighAccuracy: true });
+        }
+    </script>
+</body>
+
+</html>
